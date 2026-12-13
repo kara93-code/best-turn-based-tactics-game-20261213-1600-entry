@@ -8,6 +8,7 @@ import { SQUAD_ROSTER, classOf, initiativeOrder, livingUnits, makeUnit, unitAt }
 import { previewShot, resolveShot } from './combat.js';
 import { planRaiderTurn } from './enemy-ai.js';
 import { ACTION_BUTTONS, BOARD, UPGRADE_RECTS, drawGame } from './render.js';
+import { initSound, playSound, toggleMute } from './sound.js';
 
 const canvas = document.getElementById('emberline-canvas');
 const ctx = canvas.getContext('2d');
@@ -54,6 +55,7 @@ function spawnWave() {
     const [sx, sy] = freeSpawnNear(x, y);
     const raider = makeUnit('e' + state.wave + '-' + i, 'enemy', cls,
       classOf({ cls }).label + ' ' + (i + 1), sx, sy, null);
+    raider.dx = sx + 1.6; raider.dy = sy;
     state.units.push(raider);
   });
 }
@@ -69,7 +71,7 @@ function startMap(mapIndex) {
   state.units = [...state.squad];
   state.squad.forEach((unit, i) => {
     const [x, y] = map.spawns[i];
-    unit.x = x; unit.y = y;
+    unit.x = x; unit.y = y; unit.dx = x; unit.dy = y;
     unit.down = false;
     if (unit.hp <= 0) unit.hp = Math.ceil(unit.maxHp / 2);
   });
@@ -87,7 +89,7 @@ function startCampaign() {
     mapIndex: 0, wave: 1, round: 1, phase: 'play',
     order: [], turnIdx: 0, activeId: null,
     upgrades: { dmg: 0, hp: 0, move: 0 },
-    log: [], banner: null, bannerUntil: 0, floaters: [],
+    log: [], banner: null, bannerUntil: 0, floaters: [], tracers: [],
   };
   startMap(0);
 }
@@ -181,7 +183,12 @@ function checkMapEnd() {
 }
 
 function applyShotEvents(attacker, target, result) {
+  state.tracers.push({ x1: attacker.x, y1: attacker.y, x2: target.x, y2: target.y,
+    age: 0, hit: result.hit, mortar: attacker.cls === 'mortar' });
+  playSound(attacker.cls === 'mortar' ? 'mortar' : 'shoot');
   if (result.hit) {
+    target.flash = 1;
+    playSound('hit');
     addFloater(target, '-' + result.preview.damage, '#ffd166');
     logLine(attacker.name + ' hits ' + target.name + ' for ' + result.preview.damage +
       (target.down ? ' — DOWN' : ' (' + target.hp + ' HP left)'));
@@ -192,6 +199,7 @@ function applyShotEvents(attacker, target, result) {
       }
     }
   } else {
+    playSound('miss');
     addFloater(target, 'MISS', '#ffffff');
     showBanner('MISS — ' + result.missReason, 2.2);
     logLine(attacker.name + ' misses ' + target.name + ' — ' + result.missReason +
@@ -220,6 +228,7 @@ function doAbility(unit, x, y) {
     }
     target.marked = 2;
     unit.acted = true;
+    playSound('mark');
     addFloater(target, 'MARKED', '#ffdf3d');
     logLine('Wren MARKS ' + target.name + ' — every shot at it: +25% hit, +2 damage.');
     afterAction(unit);
@@ -230,6 +239,7 @@ function doAbility(unit, x, y) {
     }
     state.wire.add(x + ',' + y);
     unit.acted = true;
+    playSound('wire');
     logLine('Sable lays WIRE — raiders pay 3 move to cross and bunch up.');
     afterAction(unit);
   } else if (unit.cls === 'medic') {
@@ -237,13 +247,15 @@ function doAbility(unit, x, y) {
       downed.down = false;
       downed.hp = 5;
       unit.acted = true;
+      playSound('heal');
       addFloater(downed, 'REVIVED 5', '#8fd14f');
       logLine('Ilsa REVIVES ' + downed.name + ' at 5 HP. The line stands again.');
       afterAction(unit);
     } else if (target && target.side === 'player' && manhattan(unit, target) <= 3 && target.hp < target.maxHp) {
-      const healed = Math.min(6, target.maxHp - target.hp);
+      const healed = Math.min(7, target.maxHp - target.hp);
       target.hp += healed;
       unit.acted = true;
+      playSound('heal');
       addFloater(target, '+' + healed + ' HP', '#8fd14f');
       logLine('Ilsa heals ' + target.name + ' for ' + healed + ' HP.');
       afterAction(unit);
@@ -328,6 +340,7 @@ function handleBoardClick(x, y) {
     if (ui.reachable && ui.reachable.has(key)) {
       unit.moveLeft -= ui.reachable.get(key);
       unit.x = x; unit.y = y;
+      playSound('move');
       ui.reachable = reachableTiles(state, unit);
       logLine(unit.name + ' moves to ' + terrainAt(state, x, y).name.toLowerCase() + '.');
       if (unit.moveLeft === 0 && unit.acted) advanceTurn();
@@ -368,6 +381,7 @@ function setMode(mode) {
 }
 
 canvas.addEventListener('click', (event) => {
+  initSound();
   const rect = canvas.getBoundingClientRect();
   const px = (event.clientX - rect.left) * 1280 / rect.width;
   const py = (event.clientY - rect.top) * 720 / rect.height;
@@ -385,7 +399,9 @@ canvas.addEventListener('click', (event) => {
 });
 
 window.addEventListener('keydown', (event) => {
+  initSound();
   const key = event.key.toLowerCase();
+  if (key === 'm') { showBanner(toggleMute() ? 'SOUND OFF' : 'SOUND ON', 1.2); return; }
   if (state.phase === 'mapEnd' && ['1', '2', '3'].includes(key)) {
     chooseUpgrade(['dmg', 'hp', 'move'][Number(key) - 1]);
     return;
@@ -510,7 +526,10 @@ function stageShot(which) {
 
 startCampaign();
 const shotParam = new URLSearchParams(window.location.search).get('shot');
-if (shotParam) stageShot(Number(shotParam));
+if (shotParam) {
+  stageShot(Number(shotParam));
+  for (const unit of state.units) { unit.dx = unit.x; unit.dy = unit.y; }
+}
 
 let lastFrame = performance.now();
 function frame(now) {
@@ -519,6 +538,16 @@ function frame(now) {
   if (state.banner && now > state.bannerUntil) state.banner = null;
   for (const floater of state.floaters) floater.age += dt;
   state.floaters = state.floaters.filter((f) => f.age < 1.4);
+  for (const tracer of state.tracers) tracer.age += dt;
+  state.tracers = state.tracers.filter((t) => t.age < 0.45);
+  for (const unit of state.units) {
+    const k = Math.min(1, dt * 9);
+    unit.dx += (unit.x - unit.dx) * k;
+    unit.dy += (unit.y - unit.dy) * k;
+    if (Math.abs(unit.x - unit.dx) < 0.01) unit.dx = unit.x;
+    if (Math.abs(unit.y - unit.dy) < 0.01) unit.dy = unit.y;
+    if (unit.flash > 0) unit.flash = Math.max(0, unit.flash - dt * 3);
+  }
   drawGame(ctx, state, ui);
   requestAnimationFrame(frame);
 }

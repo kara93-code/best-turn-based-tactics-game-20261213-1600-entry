@@ -121,6 +121,11 @@ function drawTerrainTile(ctx, state, x, y) {
     ctx.strokeStyle = '#5d4726';
     ctx.lineWidth = 2;
     ctx.strokeRect(px + 4, py + 4, t - 8, t - 8);
+    ctx.strokeStyle = GOLD;
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(px + 16, py + 14); ctx.lineTo(px + t / 2, py + 24); ctx.lineTo(px + t - 16, py + 14);
+    ctx.stroke();
     text(ctx, 'FORD', px + t / 2, py + t - 8, 11, '#ffe9b8', 'center', '700');
   } else if (kind === '#') {
     ctx.fillStyle = '#574e45';
@@ -289,15 +294,39 @@ function drawSilhouette(ctx, unit, cx, cy) {
   }
   ctx.fillStyle = '#f7e8c8';
   ctx.beginPath();
-  ctx.arc(cx, cy - 19 * s, 8 * s, 0, Math.PI * 2);
+  ctx.arc(cx, cy - 19 * s, 8.5 * s, 0, Math.PI * 2);
   ctx.fill();
   ctx.strokeStyle = def.dark;
   ctx.lineWidth = 1.5;
   ctx.stroke();
+  // Hat / hood band in class colour, with a plume for keepers and a
+  // dark hood peak for raiders, so sides read at thumbnail size.
+  ctx.fillStyle = def.dark;
+  ctx.beginPath();
+  ctx.arc(cx, cy - 21 * s, 8.5 * s, Math.PI * 1.02, Math.PI * 1.98);
+  ctx.closePath();
+  ctx.fill();
+  if (unit.side === 'player') {
+    ctx.strokeStyle = GOLD;
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.moveTo(cx, cy - 29 * s);
+    ctx.quadraticCurveTo(cx + 9 * s, cy - 34 * s, cx + 13 * s, cy - 27 * s);
+    ctx.stroke();
+  } else {
+    ctx.fillStyle = def.dark;
+    ctx.beginPath();
+    ctx.moveTo(cx - 8 * s, cy - 24 * s);
+    ctx.lineTo(cx, cy - 36 * s);
+    ctx.lineTo(cx + 8 * s, cy - 24 * s);
+    ctx.closePath();
+    ctx.fill();
+  }
 }
 
 function drawUnit(ctx, state, unit, ui, active) {
-  const [cx, cy] = tileCenter(unit.x, unit.y);
+  const [cx, cy] = tileCenter(unit.dx !== undefined ? unit.dx : unit.x,
+    unit.dy !== undefined ? unit.dy : unit.y);
   if (unit.down) {
     ctx.save();
     ctx.globalAlpha = 0.45;
@@ -323,6 +352,15 @@ function drawUnit(ctx, state, unit, ui, active) {
     ctx.stroke();
   }
   drawSilhouette(ctx, unit, cx, cy + 2);
+  if (unit.flash > 0) {
+    ctx.save();
+    ctx.globalAlpha = unit.flash * 0.55;
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.arc(cx, cy, 24, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
   const def = classOf(unit);
   ctx.fillStyle = unit.side === 'player' ? '#1d3a2a' : '#4a130d';
   ctx.beginPath();
@@ -454,12 +492,42 @@ function drawSidePanel(ctx, state, ui, active) {
 
   text(ctx, 'RIDGE +15% hit  ·  FOREST −30% to be hit  ·  FORD = only crossing',
     x + 18, 502, 14, DIM, 'left', '600');
-  text(ctx, 'Blue = move reach  ·  Red corners = range  ·  Gold ring = acting now',
+  text(ctx, 'Blue = move  ·  Red corners = range  ·  Gold ring = acting  ·  M = sound',
     x + 18, 526, 14, DIM, 'left', '600');
   const phaseText = state.phase === 'play'
     ? (active && active.side === 'enemy' ? 'RAIDER TURN — ' + active.name + ' is moving' : 'YOUR TURN — ' + (active ? active.name : '') + ' to act')
     : '';
   if (phaseText) text(ctx, phaseText, x + 18, 556, 17, active && active.side === 'enemy' ? '#ffb59d' : '#8fd14f', 'left', '700');
+}
+
+// The one next step, always on screen: a first-time player should never
+// have to guess what a click does. Reads the same state the buttons do.
+function nextStepHint(state, ui, active) {
+  if (state.phase === 'mapEnd') return '▶ Pick an upgrade card (or press 1–3) for the next map';
+  if (state.phase === 'lost') return '▶ Press R to retry this map';
+  if (state.phase === 'campaignEnd') return '▶ Press R to walk the ridge again';
+  if (!active) return '';
+  if (active.side === 'enemy') return '▶ ' + active.name + ' is moving — watch where it stops';
+  if (ui.aimId) return '▶ Preview read? Click the raider again or press ENTER to fire';
+  const def = classOf(active);
+  const inBand = livingUnits(state, 'enemy').filter((e) => {
+    const d = Math.abs(e.x - active.x) + Math.abs(e.y - active.y);
+    return d >= def.rangeMin && d <= def.rangeMax;
+  });
+  const markedInBand = inBand.find((e) => e.marked > 0);
+  if (active.cls === 'spotter' && !active.acted) {
+    const anyMarked = livingUnits(state, 'enemy').some((e) => e.marked > 0);
+    if (!anyMarked) return '▶ Wren first: press 3, click a raider to MARK it — then everyone shoots it';
+  }
+  if (markedInBand && !active.acted) return '▶ ' + active.name + ': the MARKED raider is in range — click it for the preview';
+  if (inBand.length && !active.acted) return '▶ ' + active.name + ' is up: raider in range — click it, or move to ridge/forest first';
+  if (active.cls === 'medic' && !active.acted &&
+      livingUnits(state, 'player').some((u) => u.hp < u.maxHp)) {
+    return '▶ Ilsa is up: press 3, click a wounded keeper to heal 7';
+  }
+  if (active.acted && active.moveLeft > 0) return '▶ ' + active.name + ' acted — move to cover, or press 4 to wait';
+  if (active.moveLeft > 0) return '▶ ' + active.name + ' is up: click a blue tile to move toward the ford';
+  return '▶ Press 4 / SPACE to end ' + active.name + "'s turn";
 }
 
 function drawBottomBar(ctx, state, ui, active) {
@@ -479,8 +547,7 @@ function drawBottomBar(ctx, state, ui, active) {
       ability: active && active.side === 'player' ? classOf(active).ability : '', wait: 'end this turn' }[button.mode];
     text(ctx, sub || '', button.x + button.w / 2, button.y + 35, 12, DIM, 'center', '600');
   }
-  text(ctx, 'Click blue tile to move · click raider for preview · 1–4 actions · ENTER fire · SPACE wait',
-    16, 676, 14.5, DIM, 'left', '600');
+  text(ctx, nextStepHint(state, ui, active), 16, 676, 16, '#ffe9b8', 'left', '700');
   text(ctx, 'TURN LOG', 648, 614, 13, DIM, 'left', '700');
   state.log.slice(-3).forEach((line, i) => {
     text(ctx, line, 648, 638 + i * 22, 15, i === 2 ? INK : DIM, 'left', '600');
@@ -561,6 +628,26 @@ export function drawGame(ctx, state, ui) {
   drawOverlays(ctx, state, ui, active);
   const sorted = state.units.slice().sort((a, b) => a.y - b.y);
   for (const unit of sorted) drawUnit(ctx, state, unit, ui, active);
+  for (const tracer of state.tracers || []) {
+    const [ax, ay] = tileCenter(tracer.x1, tracer.y1);
+    const [tx, ty] = tileCenter(tracer.x2, tracer.y2);
+    const t = Math.min(1, tracer.age / 0.3);
+    ctx.save();
+    ctx.globalAlpha = 1 - tracer.age / 0.45;
+    ctx.strokeStyle = tracer.hit ? '#ffd166' : '#ffffff';
+    ctx.lineWidth = tracer.mortar ? 4 : 2.5;
+    ctx.beginPath();
+    ctx.moveTo(ax, ay - 14);
+    const mx = ax + (tx - ax) * t;
+    const my = (ay - 14) + (ty - 14 - (ay - 14)) * t - Math.sin(t * Math.PI) * (tracer.mortar ? 70 : 18);
+    ctx.lineTo(mx, my);
+    ctx.stroke();
+    ctx.fillStyle = tracer.hit ? '#ffdf3d' : '#ffffff';
+    ctx.beginPath();
+    ctx.arc(mx, my, tracer.mortar ? 6 : 3.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
   ctx.restore();
   ctx.strokeStyle = PANEL_EDGE;
   ctx.lineWidth = 3;

@@ -28,6 +28,10 @@ the line standing.
   chance and each named reason; a miss tells you why it missed.
 - **Veterans carry over** — survivors gain a star and the squad picks an
   upgrade (sharpen, plating, trail boots) between maps.
+- **The next step is always on screen** — Wren the Spotter acts first each
+  round, contact starts in round 1, and a hint bar names the one click that
+  matters now. Units glide between tiles, shots trace their arc, and a tiny
+  WebAudio synth voices marks, hits and misses (M mutes).
 
 ## Controls
 
