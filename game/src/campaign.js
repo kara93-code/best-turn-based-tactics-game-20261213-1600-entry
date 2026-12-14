@@ -18,7 +18,7 @@ export const MAPS = [
     ],
     spawns: [[2, 1], [3, 3], [1, 4], [3, 5], [2, 6], [4, 2]],
     waves: [
-      [['raider', 9, 2], ['raider', 10, 4], ['lancer', 10, 5], ['slinger', 10, 1], ['raider', 9, 6], ['brute', 9, 3]],
+      [['raider', 9, 2], ['raider', 10, 4], ['lancer', 10, 5], ['slinger', 9, 1], ['raider', 9, 6], ['brute', 9, 3]],
       [['lancer', 11, 2], ['raider', 9, 6], ['slinger', 11, 5], ['brute', 10, 3]],
       [['raider', 11, 1], ['lancer', 11, 6], ['brute', 11, 4], ['slinger', 10, 2], ['raider', 10, 5]],
     ],
