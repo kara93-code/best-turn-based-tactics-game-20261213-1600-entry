@@ -32,6 +32,10 @@ the line standing.
   round, contact starts in round 1, and a hint bar names the one click that
   matters now. Units glide between tiles, shots trace their arc, and a tiny
   WebAudio synth voices marks, hits and misses (M mutes).
+- **Waiting is a decision** — WAIT guards: raiders hit that keeper at −20%
+  until their next turn, listed in every preview. Balance is simulation-
+  checked: a greedy squad clears the campaign in 10–18 rounds a map and
+  still buries keepers doing it.
 
 ## Controls
 

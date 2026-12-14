@@ -393,6 +393,9 @@ function drawUnit(ctx, state, unit, ui, active) {
   if (terrainAt(state, unit.x, unit.y).cover) {
     text(ctx, 'COVER', cx, cy - 34, 10, '#bfe3b4', 'center', '700');
   }
+  if (unit.guarding) {
+    text(ctx, '⛨ GUARD', cx, cy + 42, 11, '#5db9e8', 'center', '700');
+  }
   if (unit.veteran > 0) text(ctx, '★'.repeat(Math.min(3, unit.veteran)), cx, cy + 40, 11, GOLD, 'center', '700');
 }
 
@@ -544,7 +547,7 @@ function drawBottomBar(ctx, state, ui, active) {
     ctx.stroke();
     text(ctx, button.label, button.x + button.w / 2, button.y + 16, 16, usable ? '#ffffff' : DIM, 'center', '700');
     const sub = { move: active ? active.moveLeft + ' tiles left' : '', fire: 'click a raider',
-      ability: active && active.side === 'player' ? classOf(active).ability : '', wait: 'end this turn' }[button.mode];
+      ability: active && active.side === 'player' ? classOf(active).ability : '', wait: 'guard −20% to be hit' }[button.mode];
     text(ctx, sub || '', button.x + button.w / 2, button.y + 35, 12, DIM, 'center', '600');
   }
   text(ctx, nextStepHint(state, ui, active), 16, 676, 16, '#ffe9b8', 'left', '700');

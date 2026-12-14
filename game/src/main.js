@@ -128,6 +128,7 @@ function setActive() {
     return;
   }
   const unit = state.units.find((u) => u.id === state.order[state.turnIdx]);
+  unit.guarding = false;
   state.activeId = unit.id;
   ui.selectedId = unit.id;
   ui.mode = 'move';
@@ -359,7 +360,9 @@ function setMode(mode) {
   const unit = activeUnit();
   if (!unit || unit.side !== 'player' || state.phase !== 'play') return;
   if (mode === 'wait') {
-    logLine(unit.name + ' waits, holding the line.');
+    unit.guarding = true;
+    addFloater(unit, 'GUARD', '#5db9e8');
+    logLine(unit.name + ' waits and GUARDS — raiders hit at −20% until next turn.');
     advanceTurn();
     return;
   }
@@ -491,7 +494,7 @@ function stageShot(which) {
     Object.assign(odo, { x: 5, y: 3, hp: 8 });
     Object.assign(pell, { x: 4, y: 4 });
     Object.assign(sable, { x: 5, y: 5 });
-    Object.assign(ilsa, { x: 6, y: 5, hp: 6 });
+    Object.assign(ilsa, { x: 6, y: 5, hp: 6, guarding: true });
     Object.assign(fenn, { x: 7, y: 3, hp: 9 });
     state.wire.add('7,4');
     const enemies = state.units.filter((u) => u.side === 'enemy');
@@ -510,7 +513,7 @@ function stageShot(which) {
     state.log = [
       'Odo hits Raider 2 for 7 — the mark pays out.',
       'Lancer 3 throws at Ilsa in the pines…',
-      'Lancer 3 misses Ilsa — forest cover (45% shot).',
+      'Lancer 3 misses Ilsa — forest cover and her guard (25% shot).',
     ];
   } else if (which === 4) {
     state.round = 6;

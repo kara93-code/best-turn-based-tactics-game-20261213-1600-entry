@@ -22,6 +22,9 @@ export function previewShot(state, attacker, target, options) {
   if (target.marked > 0) {
     hit += 25; reasons.push({ label: 'Target MARKED', delta: 25 });
   }
+  if (target.guarding) {
+    hit -= 20; reasons.push({ label: 'Guarding (waited)', delta: -20 });
+  }
   if (attacker.cls === 'mortar' && target.marked === 0) {
     hit -= 25; reasons.push({ label: 'Mortar, no mark', delta: -25 });
   }
